@@ -1,0 +1,57 @@
+# Version-control and local agent state
+.git
+.github
+.claude
+.agents
+.codex
+
+# Python/uv environments and caches
+.venv
+.uv-cache
+**/__pycache__
+**/*.py[cod]
+.pytest_cache
+.mypy_cache
+.pyright
+.ruff_cache
+.coverage
+htmlcov
+
+# Build output
+build
+dist
+*.egg-info
+tmp
+
+# Local secrets and browser sessions
+.env
+.env.*
+!.env.template
+!**/.env.example
+**/profile_*
+**/Cookies
+**/Network/Cookies
+**/storage_state.json
+**/*.cookies.json
+**/secrets.json
+
+# Generated/user media and local test fixtures are not needed in the image.
+downloads
+output
+outputs
+test_assets
+tests
+docs
+examples
+samples
+tasks
+website
+*.mp4
+*.mov
+*.webm
+
+# Editor/OS noise
+.idea
+.vscode
+.DS_Store
+Thumbs.db

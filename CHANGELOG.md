@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **OpenAI-compatible media gateway:** added the authenticated
+  `gflow-openai serve` process with model discovery, synchronous
+  `/v1/images/generations`, persistent asynchronous `/v1/videos` jobs, media
+  downloads, OpenAI-shaped errors, and expiring image URLs. Generation POSTs
+  are not retried, preventing the gateway from duplicating credit-bearing Flow
+  submissions.
+- **Linux deployment:** added a single-worker Docker Compose deployment using
+  branded Google Chrome under Xvfb, persistent profiles/output/job state, and a
+  localhost-only noVNC login service for one-time authentication.
+
 ## [0.35.0] — 2026-07-14
 
 ### Added

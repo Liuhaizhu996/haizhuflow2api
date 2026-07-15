@@ -2,6 +2,10 @@
 
 This document describes the design, configuration, security model, and developer setup for the `gflow-cli` MCP server.
 
+This transport is not an OpenAI REST API: `gflow serve` exposes MCP over
+stdio/SSE and does not provide `/v1/*` routes. For OpenAI SDK compatibility,
+run the separate [`gflow-openai serve`](OPENAI_COMPAT.md) gateway.
+
 ---
 
 ## 1. Architecture

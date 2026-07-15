@@ -218,8 +218,10 @@ GFLOW_CLI_HISTORY_PROMPTS=redacted gflow image t2i "confidential brief"
 
 **What:** Run Playwright in headless mode for non-`auth login` commands.
 **Values:** `true` | `false`
-**Default:** `true`
-**When to flip to `false`:** if reCAPTCHA Enterprise refuses to mint tokens (Google's bot-detection sometimes refuses headless Chromium but accepts a visible window). Set to `false` and re-run; the browser will appear during generation but the session is still reused from the persistent profile.
+**Default:** `false`
+**Why:** the UI-automation transport requires headed Chrome because Flow's
+reCAPTCHA Enterprise commonly rejects headless browsers. On Linux, use Xvfb to
+provide the headed display without a physical monitor.
 
 ### `GFLOW_CLI_BROWSER_ENGINE`
 
@@ -260,6 +262,65 @@ GFLOW_CLI_HISTORY_PROMPTS=redacted gflow image t2i "confidential brief"
 **Shipped in:** post-v0.8.1 develop (PR #51).
 **When to set it:** capturing locale-invariant DOM via `scripts/dev/capture_locale_invariants.py`, or live-verifying a generation under a non-EN account language.
 **Important:** Chrome's *UI* language is independently forced to `en-US` via the `--lang=en-US` launch arg (so Flow keeps serving `/fx/tools/flow/` and the editor's localized text selectors keep working). This env var only affects request headers — not the editor UI you see. See [KNOWN_ISSUES § issue #24](../KNOWN_ISSUES.md) for the path to dropping `--lang=en-US`.
+
+### `GFLOW_OPENAI_API_KEY`
+
+**What:** Required Bearer token protecting every `/v1/*` route exposed by
+`gflow-openai serve`.
+**Default:** none; the service fails closed when it is missing or blank.
+**Recommendation:** generate at least 32 random bytes and keep the value out of
+shell history, images, and source control.
+
+### `GFLOW_OPENAI_HOST` / `GFLOW_OPENAI_PORT`
+
+**What:** Listen address and TCP port for the OpenAI-compatible gateway.
+**Defaults:** `127.0.0.1` and `8000`.
+Bind externally only behind TLS and network access controls.
+
+### `GFLOW_OPENAI_PROFILE`
+
+**What:** Persistent gflow login profile used by the gateway.
+**Default:** `default`, which follows normal profile resolution.
+Only one process or container may use a profile at a time.
+
+### `GFLOW_OPENAI_STATE_DB`
+
+**What:** SQLite database holding asynchronous video jobs and image URL
+metadata.
+**Default:** `<GFLOW_CLI_HOME>/openai_proxy.db`.
+Place it on persistent storage. Jobs left queued or running by a restart are
+marked failed on the next startup because Flow generation cannot be resumed
+safely without risking a duplicate credit spend.
+The proxy stores prompt, idempotency-key, and uploaded-reference hashes instead
+of their original contents. It retains generated-output locations required by
+the download routes, so the database is still sensitive operational state.
+
+### `GFLOW_OPENAI_PUBLIC_BASE_URL`
+
+**What:** Optional externally reachable origin used in image URL responses.
+**Default:** the request origin.
+Set an origin without `/v1`, for example `https://media.example.com`, when a
+TLS reverse proxy changes the public scheme or host.
+
+### `GFLOW_OPENAI_URL_TTL_SECONDS`
+
+**What:** Lifetime of HMAC-signed image result URLs.
+**Default:** `3600` seconds.
+The URL carries no local filesystem path and becomes invalid after this window.
+
+### `GFLOW_OPENAI_MAX_UPLOAD_BYTES`
+
+**What:** Maximum size of a multipart video `input_reference` image.
+**Default:** `20971520` bytes (20 MiB).
+PNG, JPEG, and WebP uploads are stored only while their asynchronous video job
+is queued or running, then removed. Proxy-owned temporary files left by an
+unclean shutdown are removed on the next service start.
+The multipart request stream is capped at this file limit plus 2 MiB of form
+overhead before Starlette can spool an unbounded body. Keep a matching outer
+limit at the TLS reverse proxy as defense in depth.
+
+See [OPENAI_COMPAT.md](OPENAI_COMPAT.md) for endpoint, SDK, security, and Linux
+deployment details.
 
 ## Output paths
 

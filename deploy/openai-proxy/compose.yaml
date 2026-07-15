@@ -1,0 +1,81 @@
+name: gflow-openai-proxy
+
+x-gflow-runtime: &gflow-runtime
+  image: ${GFLOW_OPENAI_IMAGE:-gflow-openai-proxy:local}
+  build:
+    context: ../..
+    dockerfile: deploy/openai-proxy/Dockerfile
+  platform: linux/amd64
+  user: "10001:10001"
+  init: true
+  ipc: host
+  shm_size: "1gb"
+  stop_grace_period: 15m
+  environment: &gflow-environment
+    DISPLAY: ":99"
+    GFLOW_CLI_HOME: /data/gflow
+    GFLOW_CLI_OUTPUT_DIR: /data/output
+    GFLOW_CLI_PROFILE: ${GFLOW_OPENAI_PROFILE:-server}
+    GFLOW_CLI_HEADLESS: "false"
+    GFLOW_CLI_TIMEOUT_SECONDS: ${GFLOW_CLI_TIMEOUT_SECONDS:-900}
+    GFLOW_CLI_CONCURRENCY: ${GFLOW_CLI_CONCURRENCY:-1}
+    GFLOW_CLI_HISTORY_PROMPTS: ${GFLOW_CLI_HISTORY_PROMPTS:-redacted}
+    GFLOW_CLI_LOG_FORMAT: json
+    GFLOW_OPENAI_PROFILE: ${GFLOW_OPENAI_PROFILE:-server}
+    GFLOW_OPENAI_STATE_DB: ${GFLOW_OPENAI_STATE_DB:-/data/gflow/openai_proxy.db}
+    GFLOW_OPENAI_PUBLIC_BASE_URL: ${GFLOW_OPENAI_PUBLIC_BASE_URL:-}
+    GFLOW_OPENAI_URL_TTL_SECONDS: ${GFLOW_OPENAI_URL_TTL_SECONDS:-3600}
+    GFLOW_OPENAI_MAX_UPLOAD_BYTES: ${GFLOW_OPENAI_MAX_UPLOAD_BYTES:-20971520}
+  volumes:
+    - gflow-home:/data/gflow
+    - gflow-output:/data/output
+
+services:
+  api:
+    <<: *gflow-runtime
+    restart: unless-stopped
+    environment:
+      <<: *gflow-environment
+      GFLOW_ENABLE_NOVNC: "0"
+      GFLOW_OPENAI_API_KEY: ${GFLOW_OPENAI_API_KEY:-}
+    command: ["gflow-openai", "serve", "--host", "0.0.0.0", "--port", "8000"]
+    ports:
+      - "${GFLOW_OPENAI_BIND_ADDRESS:-127.0.0.1}:${GFLOW_OPENAI_PORT:-8000}:8000"
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - >-
+          import urllib.request;
+          urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=3).read()
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 45s
+
+  auth:
+    <<: *gflow-runtime
+    profiles: ["auth"]
+    restart: "no"
+    environment:
+      <<: *gflow-environment
+      GFLOW_ENABLE_NOVNC: "1"
+      GFLOW_NOVNC_PASSWORD: ${GFLOW_NOVNC_PASSWORD:-}
+      GFLOW_CLI_AUTH_LOGIN_TIMEOUT: ${GFLOW_CLI_AUTH_LOGIN_TIMEOUT:-3600}
+    command:
+      - gflow
+      - auth
+      - login
+      - --profile
+      - ${GFLOW_OPENAI_PROFILE:-server}
+      - --browser
+      - chrome
+    ports:
+      - "127.0.0.1:${GFLOW_NOVNC_PORT:-6080}:6080"
+
+volumes:
+  gflow-home:
+    name: gflow-openai-proxy-home
+  gflow-output:
+    name: gflow-openai-proxy-output
