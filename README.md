@@ -25,6 +25,286 @@ Imagen (text-to-image) from the terminal, scripted, batched, and pipeline-ready.
 >
 > 🌐 **Headed browser today.** gflow drives Flow through a persistent Playwright Chromium profile, because Google's auth and reCAPTCHA gates require it. The [Architecture](#architecture--current-limitations) section shows where you can help.
 
+## OpenAI-compatible API quick start
+
+The API base URL is `http://127.0.0.1:8000/v1`. Every `/v1/*` request must
+send `Authorization: Bearer <GFLOW_OPENAI_API_KEY>`. The API key protects this
+proxy and is separate from the Google account stored in the gflow Chrome
+profile.
+
+This gateway implements OpenAI's dedicated image and video resources. It does
+**not** implement `/v1/chat/completions`.
+
+### Install, log in, and start locally
+
+Install this fork from source so that the `gflow-openai` command is available:
+
+```bash
+git clone https://github.com/Liuhaizhu996/haizhuflow2api.git
+cd haizhuflow2api
+python -m venv .venv
+source .venv/bin/activate             # Windows PowerShell: .venv\Scripts\Activate.ps1
+python -m pip install -e .
+python -m playwright install chromium
+```
+
+Local authentication also requires branded Google Chrome to be installed. The
+Docker deployment below installs the required browser for you.
+
+Authenticate the persistent Chrome profile once. The gateway does not log in
+for you:
+
+```bash
+gflow auth login --profile server --browser chrome
+```
+
+Start the API with a long random secret:
+
+```bash
+export GFLOW_OPENAI_API_KEY="$(openssl rand -hex 32)"
+export GFLOW_OPENAI_PROFILE=server
+export GFLOW_CLI_HEADLESS=false
+gflow-openai serve --host 127.0.0.1 --port 8000
+```
+
+PowerShell equivalent:
+
+```powershell
+$env:GFLOW_OPENAI_API_KEY = "replace-with-a-long-random-secret"
+$env:GFLOW_OPENAI_PROFILE = "server"
+$env:GFLOW_CLI_HEADLESS = "false"
+gflow-openai serve --host 127.0.0.1 --port 8000
+```
+
+In another terminal, verify the process and authentication without spending
+Flow credits:
+
+```bash
+curl --fail http://127.0.0.1:8000/health/live
+curl --fail http://127.0.0.1:8000/v1/models \
+  -H "Authorization: Bearer ${GFLOW_OPENAI_API_KEY}"
+```
+
+### Generate an image with curl
+
+Each logical generation needs a unique `Idempotency-Key`:
+
+```bash
+curl --fail-with-body http://127.0.0.1:8000/v1/images/generations \
+  -H "Authorization: Bearer ${GFLOW_OPENAI_API_KEY}" \
+  -H "Content-Type: application/json" \
+  -H "Idempotency-Key: $(python -c 'import uuid; print(uuid.uuid4())')" \
+  -d '{
+    "model": "gpt-image-1.5",
+    "prompt": "A paper-cut city at blue hour",
+    "size": "1536x1024",
+    "response_format": "b64_json"
+  }'
+```
+
+The response follows the OpenAI image shape:
+
+```json
+{
+  "created": 1784073600,
+  "data": [{"b64_json": "iVBORw0KGgo..."}]
+}
+```
+
+Use `"response_format": "url"` for a short-lived signed download URL instead.
+
+### Use the OpenAI Python client
+
+The video namespace is tested with `openai-python` 2.45.x:
+
+```bash
+python -m pip install "openai==2.45.*"
+```
+
+Image generation and saving the returned base64 data:
+
+```python
+import base64
+from pathlib import Path
+from uuid import uuid4
+
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="http://127.0.0.1:8000/v1",
+    api_key="replace-with-your-proxy-key",
+    max_retries=0,
+)
+
+request_id = str(uuid4())
+image = client.images.generate(
+    model="gpt-image-1.5",
+    prompt="A paper-cut city at blue hour",
+    size="1536x1024",
+    response_format="b64_json",
+    extra_headers={"Idempotency-Key": request_id},
+)
+Path("result.png").write_bytes(base64.b64decode(image.data[0].b64_json))
+```
+
+Video creation is asynchronous. Create a job, poll it, then download the MP4:
+
+```python
+import time
+from uuid import uuid4
+
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="http://127.0.0.1:8000/v1",
+    api_key="replace-with-your-proxy-key",
+    max_retries=0,
+)
+
+video = client.videos.create(
+    model="sora-2",
+    prompt="A tracking shot through a rain-soaked night market",
+    size="1280x720",
+    seconds="8",
+    extra_headers={"Idempotency-Key": str(uuid4())},
+)
+
+while video.status in {"queued", "in_progress"}:
+    time.sleep(5)
+    video = client.videos.retrieve(video.id)
+
+if video.status != "completed":
+    raise RuntimeError(video.error)
+
+client.videos.download_content(video.id).write_to_file("result.mp4")
+```
+
+To create image-to-video, upload a PNG, JPEG, or WebP as `input_reference`:
+
+```bash
+curl --fail-with-body http://127.0.0.1:8000/v1/videos \
+  -H "Authorization: Bearer ${GFLOW_OPENAI_API_KEY}" \
+  -H "Idempotency-Key: $(python -c 'import uuid; print(uuid.uuid4())')" \
+  -F "model=sora-2" \
+  -F "prompt=The camera slowly circles the subject" \
+  -F "size=1280x720" \
+  -F "seconds=8" \
+  -F "input_reference=@reference.png"
+```
+
+### Supported endpoints
+
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `GET` | `/health/live` | Public process liveness; no Flow credits |
+| `GET` | `/health/ready` | Public readiness check |
+| `GET` | `/v1/models` | List aliases and native gflow models |
+| `GET` | `/v1/models/{model}` | Retrieve one model descriptor |
+| `POST` | `/v1/images/generations` | Generate an image synchronously |
+| `POST` | `/v1/videos` | Create an asynchronous video job |
+| `GET` | `/v1/videos` | List persisted video jobs |
+| `GET` | `/v1/videos/{id}` | Poll a video job |
+| `DELETE` | `/v1/videos/{id}` | Delete a terminal job and its local MP4 |
+| `GET` | `/v1/videos/{id}/content` | Download a completed MP4 |
+
+Errors use the OpenAI `{"error": {...}}` envelope and include
+`x-should-retry: false`.
+
+### Model names
+
+| OpenAI-facing model | gflow model | Resource |
+|---|---|---|
+| `gpt-image-1` | `image4` | Image |
+| `gpt-image-1.5` | `nano2` | Image |
+| `gpt-image-2` | `nano-pro` | Image |
+| `dall-e-3` | `image4` | Image |
+| `sora-2` | `veo-fast` | Video |
+| `sora-2-pro` | `veo-quality` | Video |
+
+Native gflow model aliases are accepted too. Use `GET /v1/models` to inspect
+the exact names exposed by the running server.
+
+Image sizes select the closest Flow aspect ratio and do not guarantee those
+exact output pixels. Video accepts landscape or portrait sizes (not square)
+and `4`, `6`, or `8` seconds; the native `omni-flash` alias additionally
+supports `10` seconds.
+
+### Core configuration
+
+| Environment variable | Required/default | Meaning |
+|---|---|---|
+| `GFLOW_OPENAI_API_KEY` | Required | Bearer secret used by API clients |
+| `GFLOW_OPENAI_PROFILE` | `default` locally, `server` in Compose | Persisted gflow/Chrome profile |
+| `GFLOW_OPENAI_STATE_DB` | gflow home / `openai_proxy.db` | SQLite job and idempotency state |
+| `GFLOW_OPENAI_PUBLIC_BASE_URL` | Empty | Public HTTPS origin for signed image URLs; omit `/v1` |
+| `GFLOW_OPENAI_URL_TTL_SECONDS` | `3600` | Signed image URL lifetime |
+| `GFLOW_OPENAI_MAX_UPLOAD_BYTES` | `20971520` | Maximum multipart reference image size (20 MiB) |
+
+### Linux Docker deployment
+
+The maintained Compose deployment includes Google Chrome, Xvfb, persistent
+profile/output volumes, and a localhost-only noVNC login service. It requires
+an x86-64 Linux host; a Windows Chrome profile cannot be copied to Linux, so
+the Docker volume needs its own one-time login:
+
+```bash
+git clone https://github.com/Liuhaizhu996/haizhuflow2api.git
+cd haizhuflow2api/deploy/openai-proxy
+cp .env.example .env
+chmod 600 .env
+# Edit .env and set GFLOW_OPENAI_API_KEY to: openssl rand -hex 32
+docker compose build
+docker compose --profile auth up auth
+```
+
+While `auth` is running, create an SSH tunnel from your workstation and open
+the displayed noVNC page locally:
+
+```bash
+ssh -L 6080:127.0.0.1:6080 your-user@your-server
+# Open http://127.0.0.1:6080/vnc.html?autoconnect=true&resize=scale
+```
+
+Finish Google/Flow login, close Chrome, stop the temporary auth service, then
+start the API:
+
+```bash
+docker compose --profile auth down
+docker compose up -d api
+docker compose ps
+curl --fail http://127.0.0.1:8000/health/live
+set -a
+. ./.env
+set +a
+curl --fail http://127.0.0.1:8000/v1/models \
+  -H "Authorization: Bearer ${GFLOW_OPENAI_API_KEY}"
+```
+
+Keep ports `8000` and `6080` bound to localhost; expose the API through a TLS
+reverse proxy and never publish noVNC. Do not run `docker compose down -v`,
+because that deletes the saved Google session and API state. See the complete
+[Linux/Docker deployment guide](deploy/openai-proxy/README.md) for Nginx,
+session refresh, volumes, backups, and updates.
+
+### Credit-safety rules
+
+- Set OpenAI clients to `max_retries=0` and disable generation retries in
+  Nginx/Caddy. A timeout may happen after Flow has already consumed credits.
+- Generate one unique `Idempotency-Key` per logical image or video request.
+  Reuse it only to replay the exact same request after a lost response.
+- Run exactly one API process/worker per Chrome profile. Do not run login, the
+  ordinary CLI, MCP generation, and the API against that profile concurrently.
+- Health and model-list requests do not generate media. Image/video creation
+  uses the credits associated with the signed-in Google Flow account.
+
+`/health/ready` confirms that persisted profile/cookie state exists; it cannot
+prove that Google still accepts the session. If a real generation reports an
+authentication failure, stop the API and refresh the login through noVNC.
+
+For request validation, signed URLs, environment variables, operational
+limits, and troubleshooting, read the full
+[OpenAI-compatible gateway guide](docs/OPENAI_COMPAT.md).
+
 ## Why gflow-cli?
 
 You pay for Google AI Ultra or Pro, you have Veo credits, and you run real batch work. gflow-cli gives you:
