@@ -39,6 +39,10 @@ This gateway implements OpenAI's dedicated image and video resources. It does
 
 Install this fork from source so that the `gflow-openai` command is available:
 
+> This fork is not published on PyPI. `pip install gflow-cli` and
+> `uv tool install gflow-cli` install the upstream CLI-only release, which does
+> not contain `gflow-openai`.
+
 ```bash
 git clone https://github.com/Liuhaizhu996/haizhuflow2api.git
 cd haizhuflow2api
@@ -76,10 +80,11 @@ $env:GFLOW_CLI_HEADLESS = "false"
 gflow-openai serve --host 127.0.0.1 --port 8000
 ```
 
-In another terminal, verify the process and authentication without spending
-Flow credits:
+In another terminal, export the same key, then verify the process and
+authentication without spending Flow credits:
 
 ```bash
+export GFLOW_OPENAI_API_KEY="paste-the-same-key-used-by-the-server"
 curl --fail http://127.0.0.1:8000/health/live
 curl --fail http://127.0.0.1:8000/v1/models \
   -H "Authorization: Bearer ${GFLOW_OPENAI_API_KEY}"
@@ -317,11 +322,11 @@ You pay for Google AI Ultra or Pro, you have Veo credits, and you run real batch
 
 Same Veo and Imagen models, same quality, same Ultra/Pro billing, now programmatic.
 
-## 60-second quick start
+## gflow CLI quick start (not the API)
 
 ```bash
-# 1 · Install (uv recommended; also: pip install gflow-cli)
-uv tool install gflow-cli
+# 1 · Install this fork from the cloned repository
+uv tool install .
 uv tool run --from gflow-cli playwright install chromium     # one-time, ~150 MB
 
 # 2 · Authenticate (one-time, opens a real Chrome window)
