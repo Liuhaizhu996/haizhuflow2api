@@ -71,7 +71,7 @@ chain = [
 # treated as a security-review-required bump (NOT a dependabot auto-merge) —
 # see SECURITY.md. Not a headless unlock.
 patchright = [
-    "patchright==1.61.2",
+    "patchright==1.62.1",
 ]
 
 [project.scripts]
