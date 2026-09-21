@@ -45,7 +45,7 @@ dev = [
     # video-chain: the last-frame extractor (media.py) decodes with PyAV, and its
     # tests build synthetic mp4 fixtures with numpy. Declared here so the dev/CI
     # env actually runs tests/test_media.py instead of importorskip-skipping it.
-    "av>=12",
+    "av>=18.1.0",
     "numpy>=1.24",
 ]
 # Cloud storage extras — install only one at a time.
@@ -62,7 +62,7 @@ s3 = [
 ]
 # Video-chain extra — PyAV for the last-frame extractor (no system ffmpeg needed).
 chain = [
-    "av>=12",
+    "av>=18.1.0",
 ]
 # Patchright engine extra — opt-in, drop-in patched Playwright (Chromium) that
 # avoids the Runtime.enable CDP leak on the headed path. Selected via
@@ -142,7 +142,7 @@ markers = [
 
 [dependency-groups]
 dev = [
-    "av>=12",
+    "av>=18.1.0",
     "detect-secrets>=1.5.0",
     "jsonschema>=4",
     "numpy>=1.24",
